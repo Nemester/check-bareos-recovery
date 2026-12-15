@@ -37,7 +37,7 @@ chmod +x check_bareos_recovery.sh
 | `-c` | `<count>` | `0` (off) | **CRITICAL** threshold — raise CRITICAL if fewer than this many backups found |
 | `-C` | `<file>` | `/etc/bareos/bconsole.conf` | bconsole configuration file to use |
 | `-M` | | off | **Monitoring mode**: Icinga/Nagios-compatible single-line output and exit codes |
-| `-p` | | off | Append **perfdata** to the output line (only meaningful with `-M`) |
+| `-p` | | off | Include **perfdata**: appended to the output line with `-M`, shown as a separate line in human mode |
 | `-l` | | off | List all found recovery points with details (human mode only) |
 | `-h` | | | Show help and exit |
 
@@ -51,7 +51,7 @@ chmod +x check_bareos_recovery.sh
 |------|---------|
 | `0` | Enough recovery points found |
 | `1` | Fewer than `-m` recovery points found |
-| `2` | No successful recovery points found at all |
+| `2` | No successful recovery points found at all, or fewer than `-c` |
 | `3` | Error (bconsole not found, connection failed, parse error) |
 
 ### Monitoring mode (`-M`)
@@ -116,7 +116,7 @@ Reload the director (`echo reload | bconsole`) and run the check with
 
 ## Perfdata (`-M -p`)
 
-When both `-M` and `-p` are given, a perfdata string is appended after `|` on the output line, compatible with Icinga2, PNP4Nagios, and Graphite.
+With `-M` and `-p`, a perfdata string is appended after `|` on the output line, compatible with Icinga2, PNP4Nagios, and Graphite.
 
 | Metric | Unit | Thresholds | Description |
 |--------|------|------------|-------------|
@@ -217,7 +217,7 @@ INFO:  Querying job 'backup-myhost.example.com' for successful backups in the la
 ========================================
 
 WARN:  1 failed/errored job(s) in the same window:
-         JobID: 33038     Started: 2026-06-18 20:10:20  Status: R
+         JobID: 33038     Started: 2026-06-18 20:10:20  Status: E
 
 WARN:  3 successful recovery point(s) for 'backup-myhost.example.com' — below WARNING threshold of 5. Last: 2026-06-19 23:01:55. Failed: 1.
 ```
@@ -320,6 +320,10 @@ object CheckCommand "bareos-recovery" {
       value       = "$bareos_crit$"
       description = "CRITICAL threshold"
     }
+    "-C" = {
+      value       = "$bareos_bconsole_conf$"
+      description = "bconsole configuration file (omitted if not set)"
+    }
     "-M" = {
       set_if      = true
       description = "Enable monitoring mode"
@@ -340,7 +344,7 @@ object CheckCommand "bareos-recovery" {
 ### Service definition
 
 ```
-apply Service "bareos-recovery-dataseismo" {
+apply Service "bareos-recovery-myhost" {
   check_command = "bareos-recovery"
 
   vars.bareos_job      = "backup-myhost.example.com"

@@ -16,26 +16,35 @@
 #:   -C <file>       bconsole configuration file (default: /etc/bareos/bconsole.conf),
 #:                   e.g. for a restricted named console of a non-root monitoring user
 #:   -M              Monitoring mode: Icinga/Nagios-compatible output and exit codes
-#:   -p              Include perfdata in output (only useful with -M)
+#:   -p              Include perfdata in output (with -M: appended to the status line)
 #:   -l              List all found recovery points with details (human mode only)
 #:   -h              Show this help message
 #:
 #: Exit codes (standard / monitoring mode):
-#:   Human:      0=OK  1=below minimum  2=none found  3=error
-#:   Monitoring: 0=OK  1=WARNING        2=CRITICAL     3=UNKNOWN
+#:   Human:      0=OK  1=below minimum  2=none found or below -c  3=error
+#:   Monitoring: 0=OK  1=WARNING        2=CRITICAL                  3=UNKNOWN
 #:
 #: Perfdata format (with -M -p):
-#:   successful=N;warn;crit  failed=N  lookback_days=N
+#:   successful=N;warn:;crit:  failed=N  lookback_days=N
 #: 
 #: Author
 #:   Manuel Sonder
 #: 
-#: Version 1.0
+#: Version 1.1
 #: 
 #: License
 #:   MIT (see LICENSE file)
 #:   SPDX-License-Identifier: MIT
 #: 
+# Changelog:
+# 2026-06-26   V1.0    Initial release
+# 2026-12-15   V1.1    Added option '-C' for the bconsole configuration file
+#                      (thanks to Thomas Wagner, PR #2) and fixed the silent exit with code 1
+#                      when bconsole returns no job table: now UNKNOWN (exit code 3).
+#                      Perfdata thresholds are now written as minimum ranges, e.g. '5:'
+#                      instead of '5' (thanks to Thomas Wagner, PR #3).
+#                      UNKNOWN output now starts with 'UNKNOWN' instead of 'BAREOS UNKNOWN'
+#
 # ==============================================================================
 
 set -euo pipefail
@@ -82,7 +91,7 @@ mon_exit() {
 
 die() {
     if $MONITORING; then
-        echo "BAREOS UNKNOWN - $*"
+        echo "UNKNOWN - $*"
         exit 3
     else
         echo -e "${RED}ERROR: $*${NC}" >&2
@@ -143,7 +152,8 @@ RAW_OUTPUT=$(printf 'list jobs job=%s\nquit\n' "$JOB_NAME" \
     | "$BCONSOLE_CMD" "${BCONSOLE_OPTS[@]}" 2>&1) || die "bconsole query failed."
 
 # ---------- detect column positions from header row ---------------------------
-HEADER_LINE=$(echo "$RAW_OUTPUT" | grep -i '| *jobid')
+# '|| true': without a match, grep would end the script here (set -e) before die is reached
+HEADER_LINE=$(echo "$RAW_OUTPUT" | grep -i '| *jobid' || true)
 
 if [[ -z "$HEADER_LINE" ]]; then
     die "Could not find table header in bconsole output."
